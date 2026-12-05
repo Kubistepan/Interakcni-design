@@ -19,8 +19,9 @@ function loadData() {
 }
 const data = {
   cart: {}, compare: [], profiles: {}, account: "", orders: [], addresses: {},
-  lists: {}, quotes: [], reviews: {}, favorites: {}, vat: true, ...loadData()
+  lists: {}, quotes: [], projectRequests: [], reviews: {}, favorites: {}, vat: true, ...loadData()
 };
+const allProducts = "Všechny produkty";
 const categories = {
   Kancelář: ["Kancelářský nábytek", "Chytřejší pracoviště", "Ergonomické a funkční vybavení pro kanceláře všech velikostí."],
   "Sklad a dílna": ["Sklad a dílna", "Skladové vybavení", "Odolné a variabilní vybavení pro efektivní využití každého skladu."],
@@ -30,7 +31,7 @@ const categories = {
   Akce: ["Akční nabídka", "Výhodné ceny", "Oblíbené vybavení pro pracoviště za mimořádně výhodné ceny."]
 };
 const state = {
-  category: "Akce", search: "", filters: {}, menu: false, detail: {},
+  category: "Akce", search: "", filters: {}, detail: {},
   checkout: { delivery: "Kurýr AJ", payment: "Faktura", address: 0, services: [], reference: "" },
   auth: {}, afterLogin: "", lastOrder: null
 };
@@ -68,7 +69,7 @@ const account = () => data.profiles[data.account];
 const addresses = () => data.addresses[data.account] || [];
 const list = () => data.lists[data.account] || {};
 const details = id => (state.detail[id] ||= { qty: 1, tab: "Popis", photo: 0, depth: 0 });
-const route = () => (location.hash.slice(1) || "catalog").split("/");
+const route = () => (location.hash.slice(1) || "home").split("/");
 const cartKey = (id, depth = 0) => `${id}:${depth}`;
 const cartRows = () => Object.entries(data.cart).map(([key, qty]) => {
   const [id, depth] = key.split(":").map(Number);
@@ -99,7 +100,7 @@ function modal(title, content) {
   if (!dialog.open) dialog.showModal();
 }
 function breadcrumb(...labels) {
-  return `<nav class="breadcrumb" aria-label="Drobečková navigace">${route()[0] !== "catalog" ? `<button data-action="back">${icon("arrow", 15)} Zpět</button>` : ""}<a href="#catalog">Domů</a>${labels.map(label => `<span>${icon("chevron", 12)} ${escape(label)}</span>`).join("")}</nav>`;
+  return `<nav class="breadcrumb" aria-label="Drobečková navigace">${route()[0] !== "catalog" ? `<button data-action="back">${icon("arrow", 15)} Zpět</button>` : ""}<a href="#home">Domů</a>${labels.map(label => `<span>${icon("chevron", 12)} ${escape(label)}</span>`).join("")}</nav>`;
 }
 function logo() {
   return '<span>AJ</span><b>PRODUKTY</b>';
@@ -112,7 +113,7 @@ function header() {
     </div><div class="top-benefits"><span>✓ Doprava zdarma od 5 000 Kč</span><span>30 let zkušeností</span><span>Kontakt: 800 700 700</span></div>
   </div></div>
   <header><div class="container header-main">
-    <a class="logo" href="#catalog" data-action="category" data-value="Akce" aria-label="AJ Produkty, úvod">${logo()}</a>
+    <a class="logo" href="#home" aria-label="AJ Produkty, úvod">${logo()}</a>
     <form class="searchbox" data-form="search">
       <button aria-label="Vyhledat">${icon("search")}</button><input name="query" aria-label="Hledat produkty" placeholder="Hledat produkty, kategorie nebo číslo výrobku" value="${escape(state.search)}"><kbd>Enter</kbd>
     </form>
@@ -123,14 +124,14 @@ function header() {
     </div>
   </div>
   <nav class="nav" aria-label="Hlavní navigace"><div class="container nav-inner">
-    <button class="products-button" data-action="menu" aria-expanded="${state.menu}">${icon("menu", 17)} Produkty</button>
-    ${Object.keys(categories).map(category => `<button class="nav-link ${category === state.category && !state.search ? "active" : ""}" data-action="category" data-value="${category}">${category}</button>`).join("")}
+    <button class="products-button" data-action="shop">${icon("grid", 17)} Produkty</button>
+    ${Object.keys(categories).map(category => `<button class="nav-link ${route()[0] === "catalog" && category === state.category && !state.search ? "active" : ""}" data-action="category" data-value="${category}">${category}</button>`).join("")}
     <span class="nav-spacer"></span><a class="nav-link nav-extra" href="#catalogs">Katalogy</a>
-    <a class="nav-link nav-extra advice-link" href="#inspiration">Inspirace a poradenství</a>
-  </div>${state.menu ? `<div class="container product-menu">${Object.keys(categories).map(category => button(escape(category), "category", category, "secondary")).join("")}<a href="#catalogs">PDF katalogy</a></div>` : ""}</nav></header>`;
+    <a class="nav-link" href="#spaces">Vzorové prostory</a><a class="nav-link" href="#request">Poptávka na míru</a>
+  </div></nav></header>`;
 }
 function footer() {
-  return `<footer><div class="container"><a href="#catalog" class="logo light">${logo()}</a>
+  return `<footer><div class="container"><a href="#home" class="logo light">${logo()}</a>
     <p>Chytřejší řešení pro lepší pracoviště.<small class="prototype-note">Školní prototyp · ukázková data</small></p>
     <div><a href="#help">Obchodní podmínky</a><a href="#help/doprava">Doprava a platba</a><a href="#help/kontakt">Kontakt</a></div>
   </div></footer>`;
@@ -174,9 +175,11 @@ function card(p, view) {
 }
 function catalog() {
   const f = filters();
-  const [title, eyebrow, description] = categories[state.category];
+  const [title, eyebrow, description] = state.category === allProducts
+    ? [allProducts, "", "Vyberte vybavení podle typu, materiálu nebo rozměrů."]
+    : categories[state.category];
   const words = normalize(state.search).split(/\s+/).filter(Boolean);
-  const available = words.length ? products.filter(p => matchesSearch(p, words)) : products.filter(p => p.category === state.category);
+  const available = words.length ? products.filter(p => matchesSearch(p, words)) : products.filter(p => state.category === allProducts || p.category === state.category);
   const effectiveKind = p => words.length ? p.category : p.kind;
   const kinds = unique(available.map(effectiveKind));
   const materials = unique(available.map(p => p.material));
@@ -470,6 +473,63 @@ function guide(page) {
       ["Kancelář", office, "Vyberte nábytek podle rozměrů, materiálu a dostupnosti. Pro více kusů můžete požádat o cenovou nabídku."]]
       .map(([name, image, description]) => `<section class="register-card catalog-download"><img src="${image}" alt=""><h2>${name}</h2><p>${description}</p>${button("Prohlédnout sortiment", "category", name, "secondary")}</section>`).join("")}</div></main>`;
 }
+const exampleSpaces = [
+  { title: "Týmová kancelář", image: office, description: "Výškově nastavitelné stoly a prostor pro společnou práci.", category: "Kancelář" },
+  { title: "Sklad a expedice", image: warehouse, description: "Přehledné regály a volné uličky pro bezpečnou manipulaci.", category: "Sklad a dílna" },
+  { title: "Jídelna a odpočinková zóna", image: productPhotos.canteen[5], description: "Společné sezení pro oběd, krátkou pauzu i neformální rozhovor.", category: "Jídelna" }
+];
+function home() {
+  const tiles = [
+    ["Nakupovat v e-shopu", "Projděte sortiment, porovnejte produkty a vyberte si vybavení.", button("Otevřít e-shop", "shop")],
+    ["Vzorové prostory", "Prohlédněte si příklady vybavených kanceláří, skladů a jídelen.", link("Prohlédnout vzorové prostory", "spaces", "secondary")],
+    ["Individuální poptávka", "Popište svůj prostor a požadavky na vybavení.", link("Poptat řešení na míru", "request", "secondary")]
+  ];
+  return `<main class="container page landing">
+    <section class="landing-hero">
+      <div class="landing-copy"><h1>Lepší místo pro práci</h1>
+        <p>Vybavení pro kanceláře, sklady a společné prostory. Od jednoho pracovního stolu až po návrh celého pracoviště.</p>
+        ${button("Prohlédnout sortiment", "shop")}
+      </div>
+      <img src="assets/tym-v-kancelari.jpg" alt="Kolegové spolupracují u stolu v kanceláři">
+    </section>
+    <div class="landing-tiles">${tiles.map(([title, description, action]) => `<section class="landing-card"><h2>${title}</h2><p>${description}</p>${action}</section>`).join("")}</div>
+  </main>`;
+}
+function spaces() {
+  return `<main class="container page">${breadcrumb("Vzorové prostory")}
+    ${pageTitle("Vzorové prostory", "", "Podívejte se, jak lze vybavit různé typy pracovišť.")}
+    <div class="landing-tiles">${exampleSpaces.map((space, index) => `<article class="space-card">
+      <button class="space-image" type="button" data-action="space-preview" data-value="${index}" aria-label="Zvětšit ukázku: ${space.title}"><img src="${space.image}" alt="${space.title}"></button>
+      <div class="landing-card"><h2>${space.title}</h2><p>${space.description}</p>
+      ${button("Prohlédnout související sortiment", "category", space.category, "secondary")}
+      ${link("Poptat podobné řešení", "request/" + (index + 1), "ghost")}</div>
+    </article>`).join("")}</div>
+  </main>`;
+}
+function requestPage(selection) {
+  const fromSpace = exampleSpaces[Number(selection) - 1];
+  const a = account();
+  const receipt = data.projectRequests.find(r => r.id === selection);
+  return `<main class="container page">${breadcrumb("Individuální poptávka")}
+    ${pageTitle("Individuální poptávka na míru", "", "Popište prostor, který vybavujete, a co v něm potřebujete.")}
+    ${receipt ? `<section class="register-card local-form"><h2>Poptávka byla uložena</h2><p>Číslo poptávky: <strong>${receipt.id}</strong></p><p>Poptávka zůstala v tomto prohlížeči.</p><div>${link("Zpět na úvod", "home")} ${link("Nová poptávka", "request", "secondary")}</div></section>` :
+    `<div class="request-layout"><form class="register-card local-form" data-form="project-request">
+      <span class="muted">Školní prototyp. Používejte fiktivní kontaktní údaje.</span>
+      <div class="local-grid">
+        ${field("Jméno a příjmení", "name", a ? a.first + " " + a.last : "", 'required maxlength="100"')}
+        ${field("Firma (nepovinné)", "company", a?.company, 'maxlength="100"')}
+        ${field("E-mail", "email", a?.email, 'type="email" required maxlength="160"')}
+        ${field("Telefon (nepovinné)", "phone", a?.phone, 'type="tel" maxlength="35"')}
+      </div>
+      <label class="form-field"><span>Typ prostoru</span><select name="space" required><option value="">Vyberte typ prostoru</option>${[...exampleSpaces.map(s => s.title), "Jiný prostor"].map(title => `<option${fromSpace?.title === title ? " selected" : ""}>${title}</option>`).join("")}</select></label>
+      <label class="form-field"><span>Co potřebujete?</span><textarea name="requirements" required maxlength="1500" rows="5" placeholder="Například vybavení kanceláře pro šest lidí včetně úložných prostor."></textarea></label>
+      <button class="btn btn-primary">Odeslat poptávku</button>
+    </form><aside class="request-aside"><img src="${fromSpace?.image || office}" alt="${fromSpace?.title || "Ukázka vybavené kanceláře"}">
+      <div><h2>${fromSpace?.title || "Co uvést v poptávce"}</h2><p>Pomůže nám typ prostoru, jeho přibližné rozměry, počet lidí a vybavení, které potřebujete.</p>${link("Prohlédnout vzorové prostory", "spaces", "secondary")}</div>
+    </aside></div>`}
+  </main>`;
+}
+
 function help(topic) {
   const topics = {
     doprava: ["Doprava a platba", "U objednávky lze zvolit kurýra nebo osobní odběr. Prototyp nabízí fakturu, převod i simulovanou platbu kartou."],
@@ -483,10 +543,10 @@ function missing() {
   return `<main class="container page"><div class="empty-results"><h1>Stránka nebyla nalezena</h1>${link("Zpět do katalogu", "catalog")}</div></main>`;
 }
 const views = {
-  catalog, detail: id => detail(product(id)), compare: comparePage, login: loginPage,
+  home, spaces, request: requestPage, catalog, detail: id => detail(product(id)), compare: comparePage, login: loginPage,
   register: registerPage, account: accountPage, addresses: addressPage, orders: orderPage,
   wishlist, checkout, confirm: confirmation, success, catalogs, guide: () => guide("guide"),
-  inspiration: () => guide("inspiration"), help
+  inspiration: spaces, help
 };
 let previousRoute = "";
 function render() {
@@ -608,18 +668,26 @@ function sampleLogin() {
   signIn(sampleAccount.email);
 }
 const actions = {
-  menu() { state.menu = !state.menu; },
+  shop() {
+    state.category = allProducts;
+    state.search = "";
+    go("catalog");
+  },
+  "space-preview"(value) {
+    const space = exampleSpaces[Number(value)];
+    modal(space.title, `<img class="zoom-image" src="${space.image}" alt="${space.title}"><p>${space.description}</p>`);
+    return false;
+  },
   category(value) {
     if (!Object.hasOwn(categories, value)) return;
     state.category = value;
     state.search = "";
-    state.menu = false;
     go("catalog");
   },
   vat(value) { data.vat = value === "gross"; },
   back() {
     if (history.state?.aj) history.back();
-    else go("catalog");
+    else go("home");
   },
   "reset-filters"() { Object.assign(filters(), {kind: "", material: "", max: 60000, width: ""}); },
   "clear-filter"(value) { filters()[value] = ""; },
@@ -761,14 +829,25 @@ document.addEventListener("change", event => {
 });
 document.addEventListener("input", event => {
   const input = event.target;
-  if (input instanceof HTMLInputElement) input.setCustomValidity("");
+  if (input instanceof HTMLInputElement || input instanceof HTMLTextAreaElement) input.setCustomValidity("");
   if (input.name === "password" && input.form?.dataset.form === "register") {
     input.form.elements.confirm.setCustomValidity("");
   }
   if (input.dataset.input === "reference") state.checkout.reference = input.value;
 });
 const forms = {
-  search(form, values) { state.search = values.query.trim(); state.menu = false; go("catalog"); },
+  "project-request"(form, values) {
+    for (const key of ["name", "requirements"]) {
+      if (!values[key].trim()) {
+        controlError(form.elements[key], "Vyplňte prosím toto pole.");
+        return false;
+      }
+    }
+    const id = "NAV-" + (1001 + data.projectRequests.length);
+    data.projectRequests.unshift({ ...values, id });
+    go("request/" + id);
+  },
+  search(form, values) { state.search = values.query.trim(); go("catalog"); },
   width(form, values) { filters().width = values.width; },
   async login(form, values) {
     const email = values.email.trim().toLowerCase();

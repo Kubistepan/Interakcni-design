@@ -35,3 +35,10 @@ Přepnutí mřížky a seznamu, přepínač DPH a srovnání produktů ověří�
 - `assets/` obsahuje obrázky, písma včetně licencí a PDF katalog.
 
 Produktové fotografie vycházejí z podkladů projektu. Popisy, ceny, firemní údaje a stavy slouží k demonstraci.
+
+## Úvod, vzorové prostory a poptávka na míru
+
+- Úvodní stránka nabízí vstup do e-shopu, přehled vzorových prostor a individuální poptávku.
+- Tlačítko **Produkty** otevře celý sortiment. Jednotlivé kategorie jsou dostupné přímo v navigaci.
+- Ze vzorového prostoru můžete otevřít související sortiment nebo formulář s předvybraným typem prostoru.
+- Formulář na míru ukládá testovací poptávku pouze v prohlížeči a zobrazí její číslo. Cenová nabídka na vybrané produkty zůstává dostupná z nákupního seznamu.
