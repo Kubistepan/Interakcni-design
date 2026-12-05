@@ -141,11 +141,11 @@ function footer() {
 const unique = values => [...new Set(values)];
 function filters() {
   return (state.filters[state.search ? "search:" + state.search : state.category] ||= {
-    kind: "", material: "", max: 60000, width: "", sort: "Doporučené", view: "grid"
+    types: [], materials: [], max: 60000, width: "", sort: "Doporučené", view: "grid"
   });
 }
 function matchesSearch(p, words) {
-  const text = normalize([p.name, p.code, p.category, p.kind, p.material, p.desc].join(" "));
+  const text = normalize([p.name, p.code, p.category, p.kind, p.type, p.material, ...p.materials, p.desc].join(" "));
   return words.every(word => text.includes(word));
 }
 function width(p) {
@@ -194,18 +194,17 @@ function catalog() {
     : categories[state.category];
   const words = normalize(state.search).split(/\s+/).filter(Boolean);
   const available = words.length ? products.filter(p => matchesSearch(p, words)) : products.filter(p => state.category === allProducts || p.category === state.category);
-  const effectiveKind = p => words.length ? p.category : p.kind;
-  const kinds = unique(available.map(effectiveKind));
-  const materials = unique(available.map(p => p.material));
-  const visible = available.filter(p => (!f.kind || effectiveKind(p) === f.kind)
-    && (!f.material || p.material === f.material) && p.price <= f.max
+  const availableTypes = unique(available.map(p => p.type)).sort((a, b) => a.localeCompare(b, "cs"));
+  const availableMaterials = unique(available.flatMap(p => p.materials)).sort((a, b) => a.localeCompare(b, "cs"));
+  const visible = available.filter(p => (!f.types.length || f.types.includes(p.type))
+    && f.materials.every(material => p.materials.includes(material)) && p.price <= f.max
     && (!f.width || width(p) <= Number(f.width)));
   if (f.sort === "Nejlevnější") visible.sort((a, b) => a.price - b.price);
   if (f.sort === "Nejdražší") visible.sort((a, b) => b.price - a.price);
   if (f.sort === "Nejlépe hodnocené") visible.sort((a, b) => b.rating - a.rating);
   const choices = (items, key) => items.map(item => `<label>
-    <input type="checkbox" data-filter="${key}" value="${escape(item)}"${selected(f[key] === item)}>
-    ${escape(item)}${key === "kind" ? `<span>${available.filter(p => effectiveKind(p) === item).length}</span>` : ""}
+    <input type="checkbox" data-filter="${key}" value="${escape(item)}"${selected(f[key].includes(item))}>
+    ${escape(item)}
   </label>`).join("");
   const saved = data.favorites[state.search ? "search:" + state.search : state.category];
   return `<main id="main" class="container page">
@@ -217,8 +216,8 @@ function catalog() {
     </div><div class="category-photo"><img src="${state.category === "Akce" ? productPhotos.office[0] : state.category === "Kancelář" ? office : warehouse}" alt=""><a href="#guide">Průvodce výběrem ${icon("arrow", 16)}</a></div></div>
     <div class="catalog-layout"><aside class="filters">
       <div class="filter-title"><h3>Filtry</h3><button data-action="reset-filters">Vymazat vše</button></div>
-      <details class="filter-section" open><summary>${words.length ? "Kategorie" : "Typ produktu"}</summary>${choices(kinds, "kind")}</details>
-      <details class="filter-section" open><summary>Materiál</summary>${choices(materials, "material")}</details>
+      <details class="filter-section" open><summary>Typ produktu</summary>${choices(availableTypes, "types")}</details>
+      <details class="filter-section" open><summary>Materiál</summary>${choices(availableMaterials, "materials")}</details>
       <div class="filter-section"><b>Cenové rozpětí</b><input aria-label="Maximální cena bez DPH" type="range" min="1000" max="60000" step="100" value="${f.max}" data-filter="max">
         <div class="range"><span>Od 1 000 Kč</span><span>Do ${money(f.max)}</span></div>
       </div>
@@ -227,8 +226,7 @@ function catalog() {
       ${saved ? button("Použít uložený filtr", "restore-filter", "", "ghost") : ""}
     </aside><section aria-label="Výsledky">
       <div class="result-tools"><div><b>${visible.length} ${visible.length === 1 ? "produkt" : visible.length > 1 && visible.length < 5 ? "produkty" : "produktů"}</b>
-      ${f.kind ? button(escape(f.kind) + " ×", "clear-filter", "kind", "ghost") : ""}
-      ${f.material ? button(escape(f.material) + " ×", "clear-filter", "material", "ghost") : ""}</div>
+      ${["types", "materials"].flatMap(key => f[key].map(item => button(escape(item) + " ×", "clear-filter", key + "|" + item, "ghost"))).join("")}</div>
       <div class="view-tools"><label>Řadit podle <select data-filter="sort">${["Doporučené", "Nejlevnější", "Nejdražší", "Nejlépe hodnocené"].map(x => `<option${x === f.sort ? " selected" : ""}>${x}</option>`).join("")}</select></label>
       <div class="view-switch">${["grid", "list"].map(view => `<button class="${view === f.view ? "active" : ""}" data-action="view" data-value="${view}" aria-label="${view === "grid" ? "Mřížka" : "Seznam"}" aria-pressed="${view === f.view}">${icon(view)}</button>`).join("")}</div></div></div>
       <div class="product-${f.view}">${visible.map(p => card(p, f.view)).join("") || `<div class="empty-results"><h2>Žádné produkty</h2><p>Zkuste změnit hledaný výraz nebo upravit výběr filtrů.</p>${button("Vymazat filtry", "reset-filters", "", "secondary")}${words.length ? button("Zrušit hledání", "clear-search", "", "secondary") : ""}</div>`}</div>
@@ -760,14 +758,28 @@ const actions = {
     if (history.state?.aj) history.back();
     else go("home");
   },
-  "reset-filters"() { Object.assign(filters(), {kind: "", material: "", max: 60000, width: ""}); },
-  "clear-filter"(value) { filters()[value] = ""; },
+  "reset-filters"() { Object.assign(filters(), {types: [], materials: [], max: 60000, width: ""}); },
+  "clear-filter"(value) {
+    const [key, item] = value.split("|");
+    filters()[key] = filters()[key].filter(choice => choice !== item);
+  },
   "clear-search"() { state.search = ""; },
   "save-filter"() {
     data.favorites[state.search ? "search:" + state.search : state.category] = {...filters()};
     notify("Filtr byl uložen.");
   },
-  "restore-filter"() { Object.assign(filters(), data.favorites[state.search ? "search:" + state.search : state.category]); },
+  "restore-filter"() {
+    const saved = data.favorites[state.search ? "search:" + state.search : state.category];
+    if (!saved) return;
+    const {kind, material, types, materials, ...settings} = saved;
+    const scoped = state.search
+      ? products.filter(p => matchesSearch(p, normalize(state.search).split(/\s+/)))
+      : products.filter(p => state.category === allProducts || p.category === state.category);
+    Object.assign(filters(), settings, {
+      types: types ?? unique(scoped.filter(p => kind && (state.search ? p.category : p.kind) === kind).map(p => p.type)),
+      materials: materials ?? unique(scoped.filter(p => p.material === material).flatMap(p => p.materials))
+    });
+  },
   view(value) { filters().view = value; },
   add(value) { addToCart(value); },
   reorder(id) {
@@ -887,7 +899,12 @@ document.addEventListener("change", event => {
   const input = event.target;
   if (input.dataset.filter) {
     const key = input.dataset.filter;
-    filters()[key] = input.type === "checkbox" && !input.checked ? "" : input.value;
+    const f = filters();
+    if (input.type === "checkbox") {
+      f[key] = input.checked ? unique([...f[key], input.value]) : f[key].filter(item => item !== input.value);
+    } else {
+      f[key] = input.value;
+    }
   } else {
     switch (input.dataset.change) {
       case "compare": {
