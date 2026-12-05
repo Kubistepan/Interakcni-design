@@ -240,3 +240,27 @@ footer a:hover, .header-actions a:hover { text-decoration: underline; }
   .landing-hero, .landing-tiles, .request-layout { grid-template-columns: 1fr; }
   .landing-hero > img { height: 230px; min-height: 0; }
 }
+
+.color-options { display: grid; gap: 7px; margin-block: 12px; font-size: 13px; }
+.color-options > div { display: flex; flex-wrap: wrap; gap: 7px; }
+.color-options a, .color-options button { display: inline-flex; align-items: center; gap: 7px; padding: 6px; border: 1px solid var(--color-line); border-radius: 4px; background: white; }
+.color-options button[aria-pressed=true] { border-color: var(--color-ink); box-shadow: inset 0 0 0 1px var(--color-ink); }
+.color-sample { display: inline-block; width: 18px; height: 18px; border-radius: 50%; border: 1px solid #0004; background: var(--sample); }
+.field-hint { color: var(--color-muted); font-weight: 400; }
+.field-error { color: #a31928; font-weight: 600; }
+.field-error:empty { display: none; }
+.registration-required > span { color: #9c1825; }
+.registration-required input { background: #fff7f7; border-left: 3px solid #bc2435; }
+.form-field input[aria-invalid=true] { border-color: #b31b2c; }
+.landing .landing-card { grid-template-rows: auto 1fr auto; align-content: stretch; }
+.home-faq { scroll-margin-top: 58px; margin-top: 42px; max-width: 760px; }
+.home-faq h2 { margin-bottom: 15px; }
+.home-faq details { border-top: 1px solid var(--color-line); padding: 14px 0; }
+.home-faq summary { cursor: pointer; font-weight: 700; }
+.home-faq p { margin: 8px 0 0; line-height: 1.6; }
+
+.space-image img, .request-aside img[src$=".svg"] {
+  aspect-ratio: 48 / 35;
+  object-fit: contain;
+  background: #f3f6f5;
+}

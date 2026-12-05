@@ -551,3 +551,10 @@ const products = [
   },
 ]
 
+
+// Illustrative finishes for the prototype. Stock is shared across finishes.
+const productColors = {
+  8: [["Černá", "#25272a"], ["Šedá", "#777c80"], ["Modrá", "#36567c"]],
+  14: [["Oranžová", "#cf632c"], ["Zelená", "#58734e"], ["Modrá", "#355c85"]],
+  32: [["Světle šedá", "#c4c6c6"], ["Antracitová", "#434649"], ["Béžová", "#bda587"]]
+};

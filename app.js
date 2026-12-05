@@ -68,12 +68,14 @@ const normalize = value => value.normalize("NFD").replace(/\p{Diacritic}/gu, "")
 const account = () => data.profiles[data.account];
 const addresses = () => data.addresses[data.account] || [];
 const list = () => data.lists[data.account] || {};
-const details = id => (state.detail[id] ||= { qty: 1, tab: "Popis", photo: 0, depth: 0 });
+const details = id => (state.detail[id] ||= { qty: 1, tab: "Popis", photo: 0, depth: 0, color: 0 });
 const route = () => (location.hash.slice(1) || "home").split("/");
-const cartKey = (id, depth = 0) => `${id}:${depth}`;
+const colorsFor = id => productColors[id] || [];
+const colorName = (id, color = 0) => colorsFor(id)[color]?.[0];
+const cartKey = (id, depth = 0, color = 0) => color ? `${id}:${depth}:${color}` : `${id}:${depth}`;
 const cartRows = () => Object.entries(data.cart).map(([key, qty]) => {
-  const [id, depth] = key.split(":").map(Number);
-  return { key, p: product(id), depth, qty };
+  const [id, depth, color = 0] = key.split(":").map(Number);
+  return { key, p: product(id), depth, color, qty };
 }).filter(row => row.p && row.qty > 0);
 const cartCount = () => cartRows().reduce((sum, row) => sum + row.qty, 0);
 function save() {
@@ -162,6 +164,18 @@ function stars(rating) {
 function compareCheck(p) {
   return `<label class="compare-check"><input type="checkbox" data-change="compare" value="${p.id}"${selected(data.compare.includes(p.id))}> Přidat ke srovnání</label>`;
 }
+function colors(p, current) {
+  const options = colorsFor(p.id);
+  if (!options.length) return "";
+  return `<div class="color-options" aria-label="Barevné varianty">
+    <strong>${current === undefined ? "Barvy" : "Barva: " + colorName(p.id, current)}</strong>
+    <div>${options.map(([name, shade], index) => {
+      const sample = `<span class="color-sample" style="--sample:${shade}" aria-hidden="true"></span>`;
+      return current === undefined
+        ? `<a href="#detail/${p.id}/${index}" title="${name}" aria-label="${p.name}, barva ${name}">${sample}</a>`
+        : `<button type="button" data-action="color" data-value="${index}" aria-pressed="${index === current}">${sample}${name}</button>`;
+    }).join("")}</div></div>`;
+}
 function card(p, view) {
   return `<article class="product-card ${view === "list" ? "list-card" : ""}">
     <div class="product-media"><a href="#detail/${p.id}"><img src="${p.image}" alt="${escape(p.name)}" loading="lazy"></a><span class="badge">${escape(p.badge)}</span>
@@ -170,7 +184,7 @@ function card(p, view) {
       <a href="#detail/${p.id}" class="product-title">${escape(p.name)}</a><p>${escape(p.desc)}</p>
       <span class="code">Číslo výrobku: ${p.code}</span>${stars(p.rating)}
       <span class="availability"><i></i>Skladem ${p.stock} ks</span>
-      <div class="card-bottom">${price(p.price)}${button("Přidat do košíku", "add", p.id)}</div>${compareCheck(p)}
+      ${colors(p)}<div class="card-bottom">${price(p.price)}${button("Přidat do košíku", "add", p.id)}</div>${compareCheck(p)}
     </div></article>`;
 }
 function catalog() {
@@ -222,10 +236,12 @@ function catalog() {
     ${data.compare.length ? `<div class="compare-bar"><div><b>Vybráno: ${data.compare.length}</b><span>Produkty ke srovnání</span></div>${link("Porovnat produkty", "compare")}</div>` : ""}
   </main>`;
 }
-function detail(p) {
+function detail(p, color) {
   if (!p) return missing();
   const d = details(p.id);
+  if (colorName(p.id, color) && color !== undefined) d.color = color;
   const specs = spec(p, d.depth);
+  if (colorName(p.id, d.color)) specs.Barva = colorName(p.id, d.color);
   const shelves = Boolean(specs["Nosnost police"]);
   const photos = p.id === 1 ? [p.image, warehouse, office] : [p.image, p.category === "Kancelář" ? office : warehouse];
   const ownReviews = data.reviews[p.id] || [];
@@ -251,6 +267,7 @@ function detail(p) {
       <div class="rating-row">${stars(p.rating)}<button data-action="show-reviews">${reviews.length} recenzí</button><span>Č. výrobku: ${p.code}</span></div>
       <div class="key-points">${(shelves ? [`Nosnost police ${specs["Nosnost police"]}`, "Bezšroubová montáž", "Výškově nastavitelné police"] : [p.material, `Šířka ${specs["Šířka"]}`, p.kind]).map(value => `<span>${icon("check")} ${escape(value)}</span>`).join("")}</div>
       ${p.id === 1 ? `<div class="option"><b>Rozměry (V × Š × H) <button class="info-button" data-action="info" data-value="Rozměry jsou uvedeny v pořadí výška, šířka a hloubka." aria-label="Vysvětlit rozměry">${icon("info", 16)}</button></b><div>${[0, 1].map(i => `<button class="${d.depth === i ? "selected" : ""}" data-action="variant" data-value="${i}">2000 × 1000 × ${i ? "500" : "400"} mm</button>`).join("")}</div></div>` : ""}
+      ${colors(p, d.color)}
       <div class="purchase-box"><div class="price big">${price(p.price)}</div>
         <div class="stock"><i></i><b>Skladem: ${p.stock} ks</b><span>Dodání 2–3 pracovní dny</span></div>
         <div class="buy-row">${quantity(d.qty, "detail-qty", p.id)}${button(icon("cart") + " Přidat do košíku", "add-detail", p.id)}</div>
@@ -294,14 +311,37 @@ function comparePage() {
       `<div class="empty-results"><h2>Nemáte vybrané produkty</h2><p>Při prohlížení katalogu zaškrtněte Přidat ke srovnání.</p>${link("Vybrat produkty", "catalog")}</div>`}
   </main>`;
 }
-function field(label, name, value = "", options = "") {
-  return `<label class="form-field"><span>${label}</span><input name="${name}" value="${escape(value)}" ${options}></label>`;
+const registrationHints = {
+  ico: "Přesně 8 číslic, např. 12345678.",
+  dic: "CZ a 8 až 10 číslic, např. CZ12345678.",
+  company: "Oficiální název firmy, např. AJ Solutions s.r.o.",
+  label: "Krátký název adresy, např. Hlavní kancelář.",
+  street: "Ulice a číslo, např. Průmyslová 124.",
+  zip: "Pět číslic, např. 102 00.",
+  city: "Název města, např. Humpolec nebo Praha 10.",
+  first: "Křestní jméno, např. Jan.",
+  last: "Příjmení, např. Novák.",
+  email: "Adresa ve formátu jmeno@firma.cz.",
+  phone: "9 číslic, případně +420, např. +420 777 123 456.",
+  password: "Alespoň 8 znaků, např. TestAJ2026.",
+  confirm: "Zadejte znovu stejné heslo."
+};
+function field(label, name, value = "", options = "", registration = false) {
+  const hint = registration ? registrationHints[name] : "";
+  const required = registration && options.split(" ").includes("required");
+  return `<label class="form-field${required ? " registration-required" : ""}">
+    <span>${label}${required ? ' <span aria-hidden="true">*</span>' : ""}</span>
+    ${hint ? `<small class="field-hint" id="reg-${name}-hint">${hint}</small>` : ""}
+    <input name="${name}" value="${escape(value)}" ${options}${hint ? ` aria-label="${escape(label)}" aria-describedby="reg-${name}-hint reg-${name}-error"` : ""}>
+    ${hint ? `<small class="field-error" id="reg-${name}-error" aria-live="polite"></small>` : ""}
+  </label>`;
 }
 const addressText = a => a ? `[${escape(a.label || a.company || "Dodací adresa")}] ${escape(a.street)}, ${escape(a.zip)} ${escape(a.city)}` : "Zvolte dodací adresu";
-function addressFields(a = {}) {
-  return `<div class="local-grid">${field("Název adresy", "label", a.label, "required")}${field("Ulice a číslo popisné", "street", a.street, "required")}
-    ${field("PSČ", "zip", a.zip, 'required inputmode="numeric" pattern="[0-9]{3} ?[0-9]{2}" title="Zadejte pět číslic, např. 102 00"')}
-    ${field("Město", "city", a.city, 'required autocomplete="address-level2"')}</div>`;
+function addressFields(a = {}, registration = false) {
+  const addressField = (...args) => field(...args, registration);
+  return `<div class="local-grid">${addressField("Název adresy", "label", a.label, "required")}${addressField("Ulice a číslo popisné", "street", a.street, "required")}
+    ${addressField("PSČ", "zip", a.zip, 'required inputmode="numeric" pattern="[0-9]{3} ?[0-9]{2}" title="Zadejte pět číslic, např. 102 00"')}
+    ${addressField("Město", "city", a.city, 'required autocomplete="address-level2"')}</div>`;
 }
 function loginPage() {
   return `<main class="container page auth-page">${breadcrumb("Přihlášení")}
@@ -322,20 +362,21 @@ function loginPage() {
   </main>`;
 }
 function registerPage() {
+  const registrationField = (...args) => field(...args, true);
   const a = state.auth;
   const company = a.kind !== "person";
   return `<main class="container page auth-page">${breadcrumb("Registrace účtu")}${pageTitle("Vytvoření účtu", "Účet AJ Produkty")}
-    <form class="register-card local-form" data-form="register">
-      <h2>Typ účtu</h2><div class="choice-buttons">${button("Firemní účet", "account-kind", "company", company ? "primary" : "secondary")}${button("Soukromá osoba", "account-kind", "person", company ? "secondary" : "primary")}</div>
-      ${company ? `<h2>Firemní údaje</h2><div class="local-grid">${field("IČ", "ico", a.ico, 'required inputmode="numeric" pattern="[0-9]{8}" title="IČ musí obsahovat přesně osm číslic"')}
-      ${field("DIČ (nepovinné)", "dic", a.dic, 'pattern="CZ[0-9]{8,10}" title="Například CZ12345678"')}</div>
+    <form class="register-card local-form" data-form="register" novalidate>
+      <p class="muted">Povinná pole mají hvězdičku (*) a barevné označení.</p><h2>Typ účtu</h2><div class="choice-buttons">${button("Firemní účet", "account-kind", "company", company ? "primary" : "secondary")}${button("Soukromá osoba", "account-kind", "person", company ? "secondary" : "primary")}</div>
+      ${company ? `<h2>Firemní údaje</h2><div class="local-grid">${registrationField("IČ", "ico", a.ico, 'required inputmode="numeric" pattern="[0-9]{8}" title="IČ musí obsahovat přesně osm číslic"')}
+      ${registrationField("DIČ (nepovinné)", "dic", a.dic, 'pattern="CZ[0-9]{8,10}" title="Například CZ12345678"')}</div>
       ${button("Vyhledat firmu podle IČ", "lookup", "", "secondary")}
       ${a.lookup ? `<p class="inline-note">${escape(a.lookup)}</p>` : ""}
-      ${field("Název společnosti", "company", a.company, "required")}` : ""}
-      <h2>Fakturační adresa</h2>${addressFields({label: "Hlavní adresa", ...a})}
-      <h2>Kontaktní údaje</h2><div class="local-grid">${field("Jméno", "first", a.first, "required")}${field("Příjmení", "last", a.last, "required")}
-      ${field("E-mail", "email", a.email, 'type="email" required autocomplete="username"')}${field("Telefon", "phone", a.phone, 'type="tel" required')}</div>
-      <h2>Přihlašovací údaje</h2><div class="local-grid">${field("Heslo pro prototyp", "password", "", 'type="password" minlength="8" required autocomplete="new-password"')}${field("Potvrzení hesla", "confirm", "", 'type="password" minlength="8" required autocomplete="new-password"')}</div>
+      ${registrationField("Název společnosti", "company", a.company, "required")}` : ""}
+      <h2>Fakturační adresa</h2>${addressFields({label: "Hlavní adresa", ...a}, true)}
+      <h2>Kontaktní údaje</h2><div class="local-grid">${registrationField("Jméno", "first", a.first, "required")}${registrationField("Příjmení", "last", a.last, "required")}
+      ${registrationField("E-mail", "email", a.email, 'type="email" required autocomplete="username"')}${registrationField("Telefon", "phone", a.phone, 'type="tel" required')}</div>
+      <h2>Přihlašovací údaje</h2><div class="local-grid">${registrationField("Heslo pro prototyp", "password", "", 'type="password" minlength="8" required autocomplete="new-password"')}${registrationField("Potvrzení hesla", "confirm", "", 'type="password" minlength="8" required autocomplete="new-password"')}</div>
       <button class="btn btn-primary">Vytvořit účet</button>
     </form>
   </main>`;
@@ -364,7 +405,7 @@ function addressPage() {
 function orderPage(id) {
   const orders = data.orders.filter(o => o.email === data.account);
   if (!id) return privatePage("Historie objednávek", `<section class="register-card">
-    ${orders.map(o => `<div class="saved-row"><a href="#orders/${o.id}">Objednávka ${o.id}</a><span>${o.status} · ${money(o.gross)}</span></div>`).join("") || "<p>Zatím nemáte žádné objednávky.</p>"}</section>`);
+    ${orders.map(o => `<div class="saved-row"><a href="#orders/${o.id}">Objednávka ${o.id}</a><span>${o.status} · ${money(o.gross)}</span>${button("Přidat znovu do košíku", "reorder", o.id, "secondary")}</div>`).join("") || "<p>Zatím nemáte žádné objednávky.</p>"}</section>`);
   const order = orders.find(o => o.id === id);
   if (!order) return privatePage("Detail objednávky", '<p>Objednávka nebyla nalezena.</p><a href="#orders">Zpět na historii objednávek</a>');
   return privatePage(`Objednávka ${escape(id)}`, `<section class="register-card"><h2>${escape(order.status)}</h2>
@@ -372,8 +413,8 @@ function orderPage(id) {
     <p>Doprava: ${escape(order.delivery)}</p><p>${addressText(order.address)}</p>
     <p>Doplňkové služby: ${escape(order.services.join(", ") || "Bez doplňkových služeb")}</p>
     ${order.reference ? `<p>Vaše číslo objednávky: ${escape(order.reference)}</p>` : ""}
-    <h3>Objednané produkty</h3>${order.items.map(item => `<div class="saved-row"><a href="#detail/${item.id}">${escape(item.name)}</a><span>${item.qty} ks</span></div>`).join("")}
-    <strong>Celkem včetně DPH: ${money(order.gross)}</strong></section>`);
+    <h3>Objednané produkty</h3>${order.items.map(item => `<div class="saved-row"><a href="#detail/${item.id}">${escape(item.name)}</a><span>${item.qty} ks${colorName(item.id, item.color) ? " · " + colorName(item.id, item.color) : ""}</span></div>`).join("")}
+    <strong>Celkem včetně DPH: ${money(order.gross)}</strong><div class="stretch">${button("Přidat znovu do košíku", "reorder", order.id)}</div></section>`);
 }
 function wishlist() {
   const rows = Object.entries(list());
@@ -396,10 +437,11 @@ function orderPrice(value) {
   return money(data.vat ? value * 1.21 : value);
 }
 function orderLines(editable) {
-  return cartRows().map(({key, p, depth, qty}) => `<div class="cart-line">
+  return cartRows().map(({key, p, depth, color, qty}) => `<div class="cart-line">
     <a href="#detail/${p.id}"><img src="${p.image}" alt=""></a>
     <div><a href="#detail/${p.id}"><b>${escape(p.name)}</b></a><small>Číslo výrobku: ${p.code}</small>
       ${p.id === 1 ? `<small>Hloubka: ${depth ? "500" : "400"} mm</small>` : ""}
+      ${colorName(p.id, color) ? `<small>Barva: ${colorName(p.id, color)}</small>` : ""}
       <small>Skladem ${p.stock} ks · dodání 2–3 pracovní dny</small></div>
     <div>${editable ? quantity(qty, "cart-qty", key) + button(icon("trash", 16), "cart-remove", key, "ghost", 'aria-label="Odebrat položku"') : `<b>${qty} ks</b>`}</div>
     ${price(p.price * qty)}</div>`).join("");
@@ -426,7 +468,7 @@ function checkout() {
       ${radioChoices("payment", ["Faktura", "Platební karta", "Bankovní převod"], order.payment, ["Splatnost 14 dní", "Simulovaná platba kartou", "Pokyny k platbě po objednání"])}</section>
     </div><aside class="order-summary"><h2>Souhrn</h2>
       <dl><dt>Mezisoučet</dt><dd>${orderPrice(total.subtotal)}</dd><dt>Doprava</dt><dd>${total.delivery ? orderPrice(total.delivery) : "Zdarma"}</dd><dt>DPH 21 %</dt><dd>${data.vat ? "Zahrnuto" : money(total.vat)}</dd></dl>
-      <div class="summary-total"><b>Celkem k úhradě</b><small>včetně DPH</small><strong>${money(total.gross)}</strong></div>
+      <div class="summary-total"><b>Celkem k úhradě</b><small>${data.vat ? "včetně DPH" : "bez DPH"}</small><strong>${orderPrice(total.net)}</strong></div>
       <label class="form-field"><span>Vaše číslo objednávky</span><input data-input="reference" maxlength="80" placeholder="Nepovinné" value="${escape(order.reference)}"></label>
       <div class="stretch">${button("Pokračovat k potvrzení", "confirm")}</div>
     </aside></div>` : `<div class="empty-results"><h2>Váš košík je prázdný</h2><p>Přidejte produkty z katalogu.</p>${link("Pokračovat v nákupu", "catalog", "secondary")}</div>`}
@@ -451,7 +493,7 @@ function confirmation() {
     ${choice("Způsob platby", escape(order.payment))}${choice("Termín dodání", order.delivery === "Osobní odběr" ? "Osobní odběr" : "2–3 pracovní dny")}
     ${choice("Doplňkové služby", escape(order.services.join(", ") || "Bez doplňkových služeb"))}
     ${order.reference ? choice("Vaše číslo objednávky", escape(order.reference)) : ""}</div></div>
-    <aside class="order-summary"><h2>Celkem k úhradě (vč. DPH)</h2><p class="final-total">${money(orderTotals().gross)}</p>
+    <aside class="order-summary"><h2>Celkem k úhradě (${data.vat ? "vč. DPH" : "bez DPH"})</h2><p class="final-total">${orderPrice(orderTotals().net)}</p>
     <div class="stretch">${button("Ano, opravdu objednat", "place-order")}${link("Vrátit se k úpravám", "checkout", "secondary")}</div></aside></div>
   </main>`;
 }
@@ -466,43 +508,48 @@ function catalogs() {
     <a class="btn btn-secondary" href="assets/katalog.pdf" target="_blank" rel="noopener">Prohlédnout PDF katalog</a>
     <a class="btn btn-primary" href="assets/katalog.pdf" download="AJ-Produkty-katalog.pdf">Stáhnout PDF katalog</a></div></section></main>`;
 }
-function guide(page) {
-  const title = page === "guide" ? "Průvodce výběrem" : "Inspirace a poradenství";
-  return `<main class="container page">${breadcrumb(title)}${pageTitle(title, "Vybavení pracoviště")}
-    <div class="local-grid">${[["Sklad a dílna", warehouse, "Změřte prostor a ověřte nosnost. Regály můžete v katalogu filtrovat a porovnat jejich parametry."],
-      ["Kancelář", office, "Vyberte nábytek podle rozměrů, materiálu a dostupnosti. Pro více kusů můžete požádat o cenovou nabídku."]]
-      .map(([name, image, description]) => `<section class="register-card catalog-download"><img src="${image}" alt=""><h2>${name}</h2><p>${description}</p>${button("Prohlédnout sortiment", "category", name, "secondary")}</section>`).join("")}</div></main>`;
+function guide() {
+  const title = "Průvodce výběrem";
+  return `<main class="container page">${breadcrumb(title)}
+    ${pageTitle(title, "", "Již brzy tu spustíme AI asistenta, který vám pomůže s výběrem vhodného vybavení.")}
+  </main>`;
 }
 const exampleSpaces = [
-  { title: "Týmová kancelář", image: office, description: "Výškově nastavitelné stoly a prostor pro společnou práci.", category: "Kancelář" },
-  { title: "Sklad a expedice", image: warehouse, description: "Přehledné regály a volné uličky pro bezpečnou manipulaci.", category: "Sklad a dílna" },
-  { title: "Jídelna a odpočinková zóna", image: productPhotos.canteen[5], description: "Společné sezení pro oběd, krátkou pauzu i neformální rozhovor.", category: "Jídelna" }
+  { title: "Kancelář pro jednoho – Klasik", image: "assets/pudorys-klasik.svg", description: "Jeden pracovní stůl a úložné skříně podél stěny." },
+  { title: "Kancelář pro dva – Duo", image: "assets/pudorys-duo.svg", description: "Dvě samostatná pracovní místa se společným úložným prostorem." },
+  { title: "Kancelář pro čtyři – Tým", image: "assets/pudorys-tym.svg", description: "Čtyři pracovní místa a malý stůl pro společné porady." }
 ];
 function home() {
   const tiles = [
     ["Nakupovat v e-shopu", "Projděte sortiment, porovnejte produkty a vyberte si vybavení.", button("Otevřít e-shop", "shop")],
-    ["Vzorové prostory", "Prohlédněte si příklady vybavených kanceláří, skladů a jídelen.", link("Prohlédnout vzorové prostory", "spaces", "secondary")],
+    ["Vzorové prostory", "Prohlédněte si půdorysy vybavených kanceláří pro jednoho až čtyři lidi.", link("Prohlédnout vzorové prostory", "spaces", "secondary")],
     ["Individuální poptávka", "Popište svůj prostor a požadavky na vybavení.", link("Poptat řešení na míru", "request", "secondary")]
   ];
   return `<main class="container page landing">
     <section class="landing-hero">
       <div class="landing-copy"><h1>Lepší místo pro práci</h1>
         <p>Vybavení pro kanceláře, sklady a společné prostory. Od jednoho pracovního stolu až po návrh celého pracoviště.</p>
-        ${button("Prohlédnout sortiment", "shop")}
+        <a class="btn btn-primary" href="#faq">Časté dotazy (FAQ)</a>
       </div>
       <img src="assets/tym-v-kancelari.jpg" alt="Kolegové spolupracují u stolu v kanceláři">
     </section>
     <div class="landing-tiles">${tiles.map(([title, description, action]) => `<section class="landing-card"><h2>${title}</h2><p>${description}</p>${action}</section>`).join("")}</div>
+    <section class="home-faq" id="faq" aria-labelledby="faq-heading">
+      <h2 id="faq-heading">Časté dotazy</h2>
+      <details><summary>Jaké jsou možnosti doručení?</summary><p>V pokladně si vyberete kurýra nebo osobní odběr. Cenu dopravy uvidíte v souhrnu objednávky.</p></details>
+      <details><summary>Jak požádat o návrh prostoru na míru?</summary><p>V poptávce uveďte typ prostoru a co potřebujete vybavit. <a href="#request">Otevřít formulář poptávky</a></p></details>
+      <details><summary>Mohu zopakovat předchozí objednávku?</summary><p>V historii objednávek použijte „Přidat znovu do košíku“. Před potvrzením můžete upravit množství.</p></details>
+      <details><summary>Kde si stáhnu katalog?</summary><p>PDF najdete v sekci <a href="#catalogs">Katalogy</a>.</p></details>
+    </section>
   </main>`;
 }
 function spaces() {
   return `<main class="container page">${breadcrumb("Vzorové prostory")}
-    ${pageTitle("Vzorové prostory", "", "Podívejte se, jak lze vybavit různé typy pracovišť.")}
+    ${pageTitle("Vzorové prostory", "", "Vyberte si půdorys kanceláře a pošlete poptávku na její vybavení.")}
     <div class="landing-tiles">${exampleSpaces.map((space, index) => `<article class="space-card">
       <button class="space-image" type="button" data-action="space-preview" data-value="${index}" aria-label="Zvětšit ukázku: ${space.title}"><img src="${space.image}" alt="${space.title}"></button>
       <div class="landing-card"><h2>${space.title}</h2><p>${space.description}</p>
-      ${button("Prohlédnout související sortiment", "category", space.category, "secondary")}
-      ${link("Poptat podobné řešení", "request/" + (index + 1), "ghost")}</div>
+      ${link("Objednat", "request/" + (index + 1))}</div>
     </article>`).join("")}</div>
   </main>`;
 }
@@ -522,7 +569,7 @@ function requestPage(selection) {
         ${field("Telefon (nepovinné)", "phone", a?.phone, 'type="tel" maxlength="35"')}
       </div>
       <label class="form-field"><span>Typ prostoru</span><select name="space" required><option value="">Vyberte typ prostoru</option>${[...exampleSpaces.map(s => s.title), "Jiný prostor"].map(title => `<option${fromSpace?.title === title ? " selected" : ""}>${title}</option>`).join("")}</select></label>
-      <label class="form-field"><span>Co potřebujete?</span><textarea name="requirements" required maxlength="1500" rows="5" placeholder="Například vybavení kanceláře pro šest lidí včetně úložných prostor."></textarea></label>
+      <label class="form-field"><span>Co potřebujete?</span><textarea name="requirements" required maxlength="1500" rows="5" placeholder="Například vybavení kanceláře pro šest lidí včetně úložných prostor.">${fromSpace ? escape(`Mám zájem objednat vzorovou kancelář „${fromSpace.title}“.`) : ""}</textarea></label>
       <button class="btn btn-primary">Odeslat poptávku</button>
     </form><aside class="request-aside"><img src="${fromSpace?.image || office}" alt="${fromSpace?.title || "Ukázka vybavené kanceláře"}">
       <div><h2>${fromSpace?.title || "Co uvést v poptávce"}</h2><p>Pomůže nám typ prostoru, jeho přibližné rozměry, počet lidí a vybavení, které potřebujete.</p>${link("Prohlédnout vzorové prostory", "spaces", "secondary")}</div>
@@ -543,14 +590,14 @@ function missing() {
   return `<main class="container page"><div class="empty-results"><h1>Stránka nebyla nalezena</h1>${link("Zpět do katalogu", "catalog")}</div></main>`;
 }
 const views = {
-  home, spaces, request: requestPage, catalog, detail: id => detail(product(id)), compare: comparePage, login: loginPage,
+  home, faq: home, spaces, request: requestPage, catalog, detail: (id, color) => detail(product(id), color === undefined ? undefined : Number(color)), compare: comparePage, login: loginPage,
   register: registerPage, account: accountPage, addresses: addressPage, orders: orderPage,
-  wishlist, checkout, confirm: confirmation, success, catalogs, guide: () => guide("guide"),
+  wishlist, checkout, confirm: confirmation, success, catalogs, guide,
   inspiration: spaces, help
 };
 let previousRoute = "";
 function render() {
-  const [page, value] = route();
+  const [page, value, variant] = route();
   const active = document.activeElement;
   const locator = active instanceof HTMLElement && root.contains(active)
     ? ["action", "change", "filter"].map(key => active.dataset[key] === undefined ? "" :
@@ -559,11 +606,12 @@ function render() {
   const currentRoute = route().join("/");
   const changed = previousRoute !== currentRoute;
   const view = Object.hasOwn(views, page) ? views[page] : missing;
-  root.innerHTML = header() + view(value) + footer();
+  root.innerHTML = header() + view(value, variant) + footer();
   if (!changed && locator && !dialog.open) root.querySelector(locator)?.focus({preventScroll: true});
   if (changed) {
     previousRoute = currentRoute;
-    window.scrollTo(0, 0);
+    if (page === "faq") document.getElementById("faq").scrollIntoView();
+    else window.scrollTo(0, 0);
   }
 }
 window.addEventListener("hashchange", () => {
@@ -589,16 +637,17 @@ function requireAccount(destination) {
   notify("Pro tento krok se přihlaste.");
   return false;
 }
-function addToCart(id, amount = 1, depth = 0) {
+function addToCart(id, amount = 1, depth = 0, color = 0, quiet = false) {
   const p = product(id);
-  const key = cartKey(id, depth);
+  const key = cartKey(id, depth, color);
   const used = cartRows().filter(row => row.p.id === p.id).reduce((sum, row) => sum + row.qty, 0);
   if (used + amount > p.stock) {
-    notify(`Dostupné množství je ${p.stock} ks. V košíku už máte ${used} ks.`);
-    return;
+    if (!quiet) notify(`Dostupné množství je ${p.stock} ks. V košíku už máte ${used} ks.`);
+    return false;
   }
   data.cart[key] = (data.cart[key] || 0) + amount;
-  notify("Produkt byl přidán do košíku.", true);
+  if (!quiet) notify("Produkt byl přidán do košíku.", true);
+  return true;
 }
 function addToList(id) {
   const items = (data.lists[data.account] ||= {});
@@ -632,6 +681,28 @@ function controlError(input, message) {
   input.setCustomValidity(message);
   input.reportValidity();
 }
+function validateRegistrationField(input, checkEmpty = false) {
+  const value = input.value.trim();
+  const {name, form, validity} = input;
+  let error = "";
+  if (!value) {
+    if (checkEmpty && input.required) error = "Vyplňte prosím toto pole.";
+  } else if (validity.typeMismatch || validity.patternMismatch ||
+      (name === "password" && input.value.length < 8) ||
+      (name === "city" && !cityIsValid(value)) ||
+      (name === "phone" && !/^(?:\+420)?[0-9]{9}$/.test(value.replace(/\s/g, "")))) {
+    error = registrationHints[name];
+  } else if (name === "confirm" && input.value !== form.elements.password.value) {
+    error = "Hesla se neshodují.";
+  } else if (name === "email" && Object.hasOwn(data.profiles, value.toLowerCase())) {
+    error = "Účet s tímto e-mailem už existuje.";
+  }
+  input.setCustomValidity(error);
+  input.setAttribute("aria-invalid", String(Boolean(error)));
+  const message = document.getElementById(`reg-${name}-error`);
+  if (message && message.textContent !== error) message.textContent = error;
+  return !error;
+}
 function cityIsValid(value) {
   return /^\p{L}[\p{L}\s.'-]*(?:\s\d{1,2})?$/u.test(value.trim());
 }
@@ -646,7 +717,7 @@ function completeOrder() {
     ...state.checkout, ...orderTotals(), id: "AJ-" + String(data.orders.length + 1001),
     email: data.account, date: new Date().toLocaleDateString("cs-CZ"), status: "Přijato ke zpracování",
     address: addresses()[state.checkout.address] || addresses()[0],
-    items: cartRows().map(({p, qty, depth}) => ({id: p.id, name: p.name, qty, depth}))
+    items: cartRows().map(({p, qty, depth, color}) => ({id: p.id, name: p.name, qty, depth, color}))
   };
   data.orders.unshift(order);
   state.lastOrder = order.id;
@@ -699,9 +770,23 @@ const actions = {
   "restore-filter"() { Object.assign(filters(), data.favorites[state.search ? "search:" + state.search : state.category]); },
   view(value) { filters().view = value; },
   add(value) { addToCart(value); },
+  reorder(id) {
+    const order = data.orders.find(o => o.id === id && o.email === data.account);
+    if (!account() || !order) return;
+    let added = 0;
+    for (const item of order.items) {
+      const p = product(item.id);
+      if (p && addToCart(p.id, item.qty, item.depth, item.color, true)) added++;
+    }
+    const skipped = order.items.length - added;
+    if (added) go("checkout");
+    notify(added
+      ? `Do košíku přidáno: ${added} položek.${skipped ? ` Nepřidáno kvůli dostupnosti: ${skipped}.` : ""}`
+      : "Položky nelze přidat v původním množství kvůli dostupnosti.");
+  },
   "add-detail"(value) {
     const d = details(value);
-    addToCart(value, d.qty, d.depth);
+    addToCart(value, d.qty, d.depth, d.color);
   },
   "detail-qty"(value) {
     const [id, delta] = value.split("|").map(Number);
@@ -711,8 +796,8 @@ const actions = {
   "cart-qty"(value) {
     const [key, delta] = value.split("|");
     if (Number(delta) > 0) {
-      const [id, depth] = key.split(":").map(Number);
-      addToCart(id, 1, depth);
+      const [id, depth, color = 0] = key.split(":").map(Number);
+      addToCart(id, 1, depth, color);
     } else {
       data.cart[key] = Math.max(1, data.cart[key] - 1);
     }
@@ -724,6 +809,14 @@ const actions = {
   },
   "empty-confirm"() { data.cart = {}; dialog.close(); notify("Košík byl vyprázdněn."); },
   "remove-compare"(value) { data.compare = data.compare.filter(id => id !== Number(value)); },
+  color(value) {
+    const [, id, current] = route();
+    details(id).color = Number(value);
+    if (current !== undefined) {
+      history.replaceState(history.state, "", `#detail/${id}/${value}`);
+      previousRoute = route().join("/");
+    }
+  },
   photo(value) { details(route()[1]).photo = Number(value); },
   variant(value) { details(route()[1]).depth = Number(value); },
   tab(value) { details(route()[1]).tab = value; },
@@ -830,10 +923,19 @@ document.addEventListener("change", event => {
 document.addEventListener("input", event => {
   const input = event.target;
   if (input instanceof HTMLInputElement || input instanceof HTMLTextAreaElement) input.setCustomValidity("");
-  if (input.name === "password" && input.form?.dataset.form === "register") {
-    input.form.elements.confirm.setCustomValidity("");
+  if (input.form?.dataset.form === "register") {
+    validateRegistrationField(input, input.dataset.touched === "true");
+    if (input.name === "password" && input.form.elements.confirm.value) {
+      validateRegistrationField(input.form.elements.confirm);
+    }
   }
   if (input.dataset.input === "reference") state.checkout.reference = input.value;
+});
+document.addEventListener("focusout", ({target}) => {
+  if (target instanceof HTMLInputElement && target.form?.dataset.form === "register") {
+    target.dataset.touched = "true";
+    validateRegistrationField(target, true);
+  }
 });
 const forms = {
   "project-request"(form, values) {
@@ -862,20 +964,13 @@ const forms = {
     }
   },
   async register(form) {
-    const {password, confirm, values} = registerValues(form);
-    if (!cityIsValid(values.city)) {
-      controlError(form.elements.city, "Zadejte platný název města, např. Humpolec nebo Praha 10.");
+    const invalid = Array.from(form.querySelectorAll("input")).filter(input => !validateRegistrationField(input, true));
+    if (invalid.length) {
+      invalid[0].focus();
       return false;
     }
-    if (password !== confirm) {
-      controlError(form.elements.confirm, "Zadaná hesla se neshodují.");
-      return false;
-    }
+    const {password, values} = registerValues(form);
     const email = values.email.trim().toLowerCase();
-    if (Object.hasOwn(data.profiles, email)) {
-      controlError(form.elements.email, "Účet s tímto e-mailem už existuje. Přihlaste se.");
-      return false;
-    }
     const passwordDigest = await demoPasswordDigest(email, password);
     const a = {...values, email, passwordDigest};
     data.profiles[email] = a;
