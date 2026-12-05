@@ -107,30 +107,47 @@ function breadcrumb(...labels) {
 function logo() {
   return '<span>AJ</span><b>PRODUKTY</b>';
 }
-function header() {
-  return `<div class="topbar"><div class="container topbar-inner">
-    <div class="vat-switch" aria-label="Zobrazení cen">
+function vatSwitch() {
+  return `<div class="vat-switch" aria-label="Zobrazení cen">
       <button data-action="vat" data-value="gross" class="${data.vat ? "active" : ""}" aria-pressed="${data.vat}">s DPH</button>
       <button data-action="vat" data-value="net" class="${!data.vat ? "active" : ""}" aria-pressed="${!data.vat}">bez DPH</button>
-    </div><div class="top-benefits"><span>✓ Doprava zdarma od 5 000 Kč</span><span>30 let zkušeností</span><span>Kontakt: 800 700 700</span></div>
+    </div>`;
+}
+function searchForm() {
+  return `<form class="searchbox" data-form="search">
+      <button aria-label="Vyhledat">${icon("search")}</button><input name="query" aria-label="Hledat produkty" placeholder="Hledat produkty, kategorie nebo číslo výrobku" value="${escape(state.search)}"><kbd>Enter</kbd>
+    </form>`;
+}
+function quickLinks() {
+  return `<a href="#${account() ? "account" : "login"}">${icon("user")}Účet</a>
+    <a href="#compare">${icon("list")}Srovnání${data.compare.length ? `<b>${data.compare.length}</b>` : ""}</a>
+    <a href="#checkout">${icon("cart")}Košík${cartCount() ? `<b>${cartCount()}</b>` : ""}</a>`;
+}
+function navigationLinks() {
+  return `<button class="products-button" data-action="shop">${icon("grid", 17)} Produkty</button>
+    ${Object.keys(categories).map(category => `<button class="nav-link ${route()[0] === "catalog" && category === state.category && !state.search ? "active" : ""}" data-action="category" data-value="${category}">${category}</button>`).join("")}
+    <span class="nav-spacer" aria-hidden="true"></span><a class="nav-link nav-extra" href="#catalogs">Katalogy</a>
+    <a class="nav-link" href="#spaces">Vzorové prostory</a><a class="nav-link" href="#request">Poptávka na míru</a>`;
+}
+function header() {
+  return `<div class="topbar"><div class="container topbar-inner">
+    ${vatSwitch()}<div class="top-benefits"><span>✓ Doprava zdarma od 5 000 Kč</span><span>30 let zkušeností</span><span>Kontakt: 800 700 700</span></div>
   </div></div>
   <header><div class="container header-main">
     <a class="logo" href="#home" aria-label="AJ Produkty, úvod">${logo()}</a>
-    <form class="searchbox" data-form="search">
-      <button aria-label="Vyhledat">${icon("search")}</button><input name="query" aria-label="Hledat produkty" placeholder="Hledat produkty, kategorie nebo číslo výrobku" value="${escape(state.search)}"><kbd>Enter</kbd>
-    </form>
+    <button class="mobile-menu-button" type="button" data-action="mobile-menu" aria-haspopup="dialog">${icon("menu")} Menu</button>
+    ${searchForm()}
     <div class="header-actions">
-      <a href="#${account() ? "account" : "login"}">${icon("user")}Účet</a>
-      <a href="#compare">${icon("list")}Srovnání${data.compare.length ? `<b>${data.compare.length}</b>` : ""}</a>
-      <a href="#checkout">${icon("cart")}Košík${cartCount() ? `<b>${cartCount()}</b>` : ""}</a>
+      ${quickLinks()}
     </div>
   </div>
   <nav class="nav" aria-label="Hlavní navigace"><div class="container nav-inner">
-    <button class="products-button" data-action="shop">${icon("grid", 17)} Produkty</button>
-    ${Object.keys(categories).map(category => `<button class="nav-link ${route()[0] === "catalog" && category === state.category && !state.search ? "active" : ""}" data-action="category" data-value="${category}">${category}</button>`).join("")}
-    <span class="nav-spacer"></span><a class="nav-link nav-extra" href="#catalogs">Katalogy</a>
-    <a class="nav-link" href="#spaces">Vzorové prostory</a><a class="nav-link" href="#request">Poptávka na míru</a>
-  </div></nav></header>`;
+    ${navigationLinks()}
+  </div></nav></header>
+  <nav class="mobile-quickbar" aria-label="Rychlá navigace">
+    <button type="button" data-action="mobile-search" aria-haspopup="dialog">${icon("search")}Hledat</button>
+    ${quickLinks()}
+  </nav>`;
 }
 function footer() {
   return `<footer><div class="container"><a href="#home" class="logo light">${logo()}</a>
@@ -189,6 +206,7 @@ function card(p, view) {
 }
 function catalog() {
   const f = filters();
+  const expanded = state.expandedFilters === (state.search || state.category);
   const [title, eyebrow, description] = state.category === allProducts
     ? [allProducts, "", "Vyberte vybavení podle typu, materiálu nebo rozměrů."]
     : categories[state.category];
@@ -215,6 +233,10 @@ function catalog() {
       <p>${words.length ? "Vyberte produkt nebo výsledky upřesněte filtrem." : description}</p>
     </div><div class="category-photo"><img src="${state.category === "Akce" ? productPhotos.office[0] : state.category === "Kancelář" ? office : warehouse}" alt=""><a href="#guide">Průvodce výběrem ${icon("arrow", 16)}</a></div></div>
     <div class="catalog-layout"><aside class="filters">
+      <button class="mobile-filter-toggle" type="button" data-action="mobile-filters" aria-controls="catalog-filters" aria-expanded="${expanded}">
+        ${expanded ? "Skrýt filtry" : "Zobrazit filtry"}${icon("chevron", 16)}
+      </button>
+      <div id="catalog-filters" class="filter-content${expanded ? " is-expanded" : ""}">
       <div class="filter-title"><h3>Filtry</h3><button data-action="reset-filters">Vymazat vše</button></div>
       <details class="filter-section" open><summary>Typ produktu</summary>${choices(availableTypes, "types")}</details>
       <details class="filter-section" open><summary>Materiál</summary>${choices(availableMaterials, "materials")}</details>
@@ -224,7 +246,7 @@ function catalog() {
       ${state.category !== "Akce" || words.length ? `<form class="filter-section" data-form="width"><label for="max-width"><b>Maximální šířka (mm)</b></label><input id="max-width" name="width" type="number" min="1" max="10000" value="${escape(f.width)}"><button class="btn btn-secondary">Použít šířku</button></form>` : ""}
       ${button("Uložit filtr", "save-filter", "", "secondary")}
       ${saved ? button("Použít uložený filtr", "restore-filter", "", "ghost") : ""}
-    </aside><section aria-label="Výsledky">
+    </div></aside><section aria-label="Výsledky">
       <div class="result-tools"><div><b>${visible.length} ${visible.length === 1 ? "produkt" : visible.length > 1 && visible.length < 5 ? "produkty" : "produktů"}</b>
       ${["types", "materials"].flatMap(key => f[key].map(item => button(escape(item) + " ×", "clear-filter", key + "|" + item, "ghost"))).join("")}</div>
       <div class="view-tools"><label>Řadit podle <select data-filter="sort">${["Doporučené", "Nejlevnější", "Nejdražší", "Nejlépe hodnocené"].map(x => `<option${x === f.sort ? " selected" : ""}>${x}</option>`).join("")}</select></label>
@@ -737,6 +759,20 @@ function sampleLogin() {
   signIn(sampleAccount.email);
 }
 const actions = {
+  "mobile-menu"() {
+    modal("Menu", `<nav class="mobile-menu-links" aria-label="Hlavní navigace">${navigationLinks()}</nav>
+      <div class="mobile-menu-vat"><h3>Zobrazení cen</h3>${vatSwitch()}</div>`);
+    return false;
+  },
+  "mobile-search"() {
+    modal("Hledat produkty", searchForm());
+    dialog.querySelector("input").focus();
+    return false;
+  },
+  "mobile-filters"() {
+    const key = state.search || state.category;
+    state.expandedFilters = state.expandedFilters === key ? null : key;
+  },
   shop() {
     state.category = allProducts;
     state.search = "";
@@ -753,7 +789,14 @@ const actions = {
     state.search = "";
     go("catalog");
   },
-  vat(value) { data.vat = value === "gross"; },
+  vat(value) {
+    data.vat = value === "gross";
+    for (const control of dialog.querySelectorAll("[data-action=vat]")) {
+      const current = control.dataset.value === value;
+      control.classList.toggle("active", current);
+      control.setAttribute("aria-pressed", String(current));
+    }
+  },
   back() {
     if (history.state?.aj) history.back();
     else go("home");
@@ -886,6 +929,7 @@ const actions = {
   "place-order"() { completeOrder(); }
 };
 document.addEventListener("click", event => {
+  if (event.target.closest(".mobile-menu-links a, .mobile-menu-links button")) dialog.close();
   const element = event.target.closest("[data-action]");
   if (!element || !Object.hasOwn(actions, element.dataset.action)) return;
   event.preventDefault();
@@ -966,7 +1010,11 @@ const forms = {
     data.projectRequests.unshift({ ...values, id });
     go("request/" + id);
   },
-  search(form, values) { state.search = values.query.trim(); go("catalog"); },
+  search(form, values) {
+    if (dialog.contains(form)) dialog.close();
+    state.search = values.query.trim();
+    go("catalog");
+  },
   width(form, values) { filters().width = values.width; },
   async login(form, values) {
     const email = values.email.trim().toLowerCase();
