@@ -760,7 +760,19 @@ function sampleLogin() {
 }
 const actions = {
   "mobile-menu"() {
-    modal("Menu", `<nav class="mobile-menu-links" aria-label="Hlavní navigace">${navigationLinks()}</nav>
+    const shopCategories = ["Akce", ...Object.keys(categories).filter(category => category !== "Akce")];
+    modal("Menu", `<nav class="mobile-menu-links" aria-label="Hlavní navigace">
+      <details>
+        <summary>E-shop ${icon("chevron", 18)}</summary>
+        <div class="mobile-shop-links">
+          <button type="button" data-action="shop">${allProducts}</button>
+          ${shopCategories.map(category => `<button type="button" data-action="category" data-value="${category}">${category}</button>`).join("")}
+        </div>
+      </details>
+      <a href="#spaces">Vzorové prostory</a>
+      <a href="#request">Poptávka na míru</a>
+      <a href="#catalogs">Katalogy</a>
+      </nav>
       <div class="mobile-menu-vat"><h3>Zobrazení cen</h3>${vatSwitch()}</div>`);
     return false;
   },

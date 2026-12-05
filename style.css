@@ -293,13 +293,18 @@ footer a:hover, .header-actions a:hover { text-decoration: underline; }
     position: absolute; top: 5px; left: calc(50% + 6px); background: var(--color-brand); color: white;
     padding: 1px 5px; border-radius: 20px; font-size: 10px;
   }
-  .mobile-menu-links { display: grid; gap: 4px; margin-block: 16px; }
-  .mobile-menu-links .nav-spacer { display: none; }
-  .mobile-menu-links > :is(a, button) {
-    display: flex; align-items: center; gap: 8px; text-align: left; min-height: 44px;
-    padding: 8px 10px; text-decoration: none; font-weight: 700;
-    color: var(--color-ink); background: var(--color-soft); border: 0; border-radius: 3px;
+  .mobile-menu-links, .mobile-shop-links { display: grid; gap: 4px; }
+  .mobile-menu-links { margin-block: 16px; }
+  .mobile-shop-links { margin: 4px 0 4px 12px; }
+  .mobile-menu-links > a, .mobile-menu-links summary, .mobile-shop-links button {
+    display: flex; align-items: center; min-height: 44px; padding: 8px 12px;
+    text-align: left; text-decoration: none; font-weight: 700; border: 0; border-radius: 3px;
   }
+  .mobile-menu-links > a, .mobile-menu-links summary { color: white; background: var(--color-brand); }
+  .mobile-menu-links summary { justify-content: space-between; cursor: pointer; list-style: none; }
+  .mobile-menu-links summary::-webkit-details-marker { display: none; }
+  .mobile-menu-links details[open] summary svg { transform: rotate(90deg); }
+  .mobile-shop-links button { color: var(--color-ink); background: var(--color-soft); }
   .mobile-menu-vat { display: grid; justify-items: start; gap: 7px; }
   .catalog-layout .filters { border: 0; padding: 0; }
   .mobile-filter-toggle { display: flex; justify-content: space-between; width: 100%; }
