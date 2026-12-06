@@ -99,6 +99,7 @@ function notify(message, cart = false) {
 }
 function modal(title, content) {
   dialog.innerHTML = `<div class="modal"><button class="modal-close" type="button" data-action="close" aria-label="Zavřít">${icon("x")}</button><h2 id="dialog-title">${title}</h2>${content}</div>`;
+  refreshFormFields(dialog);
   if (!dialog.open) dialog.showModal();
 }
 function breadcrumb(...labels) {
@@ -120,6 +121,7 @@ function searchForm() {
 }
 function quickLinks() {
   return `<a href="#${account() ? "account" : "login"}">${icon("user")}Účet</a>
+    <a href="#wishlist" aria-label="Můj seznam" title="Můj seznam">${icon("heart")}Můj seznam</a>
     <a href="#compare">${icon("list")}Srovnání${data.compare.length ? `<b>${data.compare.length}</b>` : ""}</a>
     <a href="#checkout">${icon("cart")}Košík${cartCount() ? `<b>${cartCount()}</b>` : ""}</a>`;
 }
@@ -406,7 +408,7 @@ function privatePage(title, body) {
     ${pageTitle(title, "Účet AJ Produkty")}
     ${account() ? `<div class="account-layout"><nav class="account-nav" aria-label="Můj účet">
       <a href="#account">Přehled účtu</a><a href="#addresses">Má nastavení a dodací adresy</a>
-      <a href="#orders">Historie objednávek</a><a href="#wishlist">Nákupní seznam a poptávky</a>${button("Odhlásit se", "logout", "", "ghost")}
+      <a href="#orders">Historie objednávek</a><a href="#wishlist">Můj seznam</a>${button("Odhlásit se", "logout", "", "ghost")}
     </nav><div class="account-content">${body}</div></div>` : `<div class="empty-results"><h2>Přihlaste se do zákaznického účtu</h2>${link("Přihlásit se", "login")}</div>`}
   </main>`;
 }
@@ -438,13 +440,15 @@ function orderPage(id) {
 }
 function wishlist() {
   const rows = Object.entries(list());
-  const quotes = data.quotes.filter(q => q.email === data.account);
-  return privatePage("Nákupní seznam", `<section class="register-card">
+  const quotes = [...data.projectRequests.filter(q => q.listAccount === data.account && q.listAccount),
+    ...data.quotes.filter(q => q.email === data.account)];
+  return privatePage("Můj seznam", `<section class="register-card">
     <h2>Vybrané produkty</h2>${rows.map(([id, qty]) => {
       const p = product(id);
-      return `<div class="saved-row"><a href="#detail/${id}">${escape(p.name)}</a><label>Počet kusů <input type="number" min="1" max="999" value="${qty}" data-change="list-qty" data-id="${id}"></label>${button("Odebrat", "list-remove", id, "ghost")}</div>`;
+      return `<div class="saved-row"><a href="#detail/${id}">${escape(p.name)}</a><label>Počet kusů <input type="number" min="1" max="999" value="${qty}" data-change="list-qty" data-id="${id}"></label>${button("Přidat do košíku", "list-cart", id, "secondary")}${button("Odebrat", "list-remove", id, "ghost")}</div>`;
     }).join("") || "<p>Produkty přidáte do seznamu ikonou srdce v katalogu nebo z detailu produktu.</p>"}
-    ${rows.length ? button("Žádost o nabídku", "quote") : link("Prohlédnout produkty", "catalog", "secondary")}
+    ${rows.length ? `<div class="wishlist-actions">${button("Přidat vše do košíku", "list-cart-all")}
+      ${link("Poptat produkty ze seznamu", "request/wishlist", "secondary")}</div>` : link("Prohlédnout produkty", "catalog", "secondary")}
     <h2>Odeslané poptávky</h2>${quotes.map(q => `<div class="saved-row"><b>${q.id}</b><span>Odesláno · ${q.count} ks · ${escape(q.date)}</span></div>`).join("") || "<p>Zatím bez poptávek.</p>"}</section>`);
 }
 function orderTotals() {
@@ -575,6 +579,13 @@ function spaces() {
 }
 function requestPage(selection) {
   const fromSpace = exampleSpaces[Number(selection) - 1];
+  const listRows = selection === "wishlist" ? Object.entries(list()) : [];
+  const combination = "Kombinace produktů";
+  const selectedSpace = fromSpace?.title || (listRows.length ? combination : "");
+  const requirements = listRows.length
+    ? ["Chtěl/a bych požádat o individuální nabídku na tuto kombinaci produktů:", "",
+      ...listRows.map(([id, qty]) => `– ${product(id).name} (č. ${product(id).code}), ${qty} ks`)].join("\n")
+    : fromSpace ? `Mám zájem objednat vzorovou kancelář „${fromSpace.title}“.` : "";
   const a = account();
   const receipt = data.projectRequests.find(r => r.id === selection);
   return `<main class="container page">${breadcrumb("Individuální poptávka")}
@@ -588,8 +599,8 @@ function requestPage(selection) {
         ${field("E-mail", "email", a?.email, 'type="email" required maxlength="160"')}
         ${field("Telefon (nepovinné)", "phone", a?.phone, 'type="tel" maxlength="35"')}
       </div>
-      <label class="form-field"><span>Typ prostoru</span><select name="space" required><option value="">Vyberte typ prostoru</option>${[...exampleSpaces.map(s => s.title), "Jiný prostor"].map(title => `<option${fromSpace?.title === title ? " selected" : ""}>${title}</option>`).join("")}</select></label>
-      <label class="form-field"><span>Co potřebujete?</span><textarea name="requirements" required maxlength="1500" rows="5" placeholder="Například vybavení kanceláře pro šest lidí včetně úložných prostor.">${fromSpace ? escape(`Mám zájem objednat vzorovou kancelář „${fromSpace.title}“.`) : ""}</textarea></label>
+      <label class="form-field"><span>Typ prostoru</span><select name="space" required><option value="">Vyberte typ prostoru</option>${[...exampleSpaces.map(s => s.title), "Jiný prostor", ...(listRows.length ? [combination] : [])].map(title => `<option${selectedSpace === title ? " selected" : ""}>${title}</option>`).join("")}</select></label>
+      <label class="form-field"><span>Co potřebujete?</span><textarea name="requirements" required maxlength="${Math.max(1500, requirements.length + (listRows.length ? 500 : 0))}" rows="${listRows.length ? 8 : 5}" placeholder="Například vybavení kanceláře pro šest lidí včetně úložných prostor.">${escape(requirements)}</textarea></label>
       <button class="btn btn-primary">Odeslat poptávku</button>
     </form><aside class="request-aside"><img src="${fromSpace?.image || office}" alt="${fromSpace?.title || "Ukázka vybavené kanceláře"}">
       <div><h2>${fromSpace?.title || "Co uvést v poptávce"}</h2><p>Pomůže nám typ prostoru, jeho přibližné rozměry, počet lidí a vybavení, které potřebujete.</p>${link("Prohlédnout vzorové prostory", "spaces", "secondary")}</div>
@@ -627,6 +638,7 @@ function render() {
   const changed = previousRoute !== currentRoute;
   const view = Object.hasOwn(views, page) ? views[page] : missing;
   root.innerHTML = header() + view(value, variant) + footer();
+  refreshFormFields(root);
   if (!changed && locator && !dialog.open) root.querySelector(locator)?.focus({preventScroll: true});
   if (changed) {
     previousRoute = currentRoute;
@@ -674,23 +686,8 @@ function addToList(id) {
   items[id] = (items[id] || 0) + 1;
   notify("Produkt byl přidán do nákupního seznamu.");
 }
-function openQuote() {
-  const rows = Object.entries(list());
-  if (!rows.length) return;
-  modal("Žádost o nabídku", `<form data-form="quote" class="local-form">
-    <p>Poptávka pro ${escape(account().company || account().email)}</p>
-    ${rows.map(([id, qty]) => `<div class="saved-row"><b>${escape(product(id).name)}</b><span>${qty} ks</span></div>`).join("")}
-    <fieldset><legend>Doplňkové služby</legend>${serviceChoices([], "quote-service")}</fieldset>
-    <label class="form-field"><span>Poznámka (nepovinná)</span><textarea name="note" maxlength="500"></textarea></label>
-    <button class="btn btn-primary">Odeslat žádost o nabídku</button>
-  </form>`);
-  dialog.classList.add("quote-panel");
-}
 dialog.addEventListener("close", () => {
-  if (!dialog.open) {
-    dialog.classList.remove("quote-panel");
-    dialog.replaceChildren();
-  }
+  if (!dialog.open) dialog.replaceChildren();
 });
 function registerValues(form) {
   const {password, confirm, ...values} = Object.fromEntries(new FormData(form));
@@ -699,7 +696,23 @@ function registerValues(form) {
 }
 function controlError(input, message) {
   input.setCustomValidity(message);
+  updateFieldStatus(input);
   input.reportValidity();
+}
+const formFieldControls = ".form-field input:not([type=hidden]), .form-field select, .form-field textarea";
+function updateFieldStatus(input) {
+  if (!input.matches(formFieldControls)) return;
+  const value = input.value.trim();
+  const valid = value !== "" && input.validity.valid &&
+    (input.name !== "city" || cityIsValid(value)) &&
+    (input.name !== "password" || input.form?.dataset.form !== "login");
+  input.closest(".form-field").classList.toggle("field-valid", valid);
+}
+function refreshFormFields(container) {
+  for (const input of container.querySelectorAll(formFieldControls)) {
+    if (input.form?.dataset.form === "register" && input.value.trim()) validateRegistrationField(input);
+    else updateFieldStatus(input);
+  }
 }
 function validateRegistrationField(input, checkEmpty = false) {
   const value = input.value.trim();
@@ -719,6 +732,7 @@ function validateRegistrationField(input, checkEmpty = false) {
   }
   input.setCustomValidity(error);
   input.setAttribute("aria-invalid", String(Boolean(error)));
+  updateFieldStatus(input);
   const message = document.getElementById(`reg-${name}-error`);
   if (message && message.textContent !== error) message.textContent = error;
   return !error;
@@ -935,7 +949,19 @@ const actions = {
     addToList(value);
   },
   "list-remove"(value) { delete list()[value]; },
-  quote() { openQuote(); return false; },
+  "list-cart"(id) {
+    if (account() && list()[id]) addToCart(id, list()[id]);
+  },
+  "list-cart-all"() {
+    const rows = Object.entries(list());
+    if (!account() || !rows.length) return false;
+    const added = rows.filter(([id, qty]) => addToCart(id, qty, 0, 0, true)).length;
+    const skipped = rows.length - added;
+    notify(added
+      ? `Do košíku přidáno: ${added} položek.${skipped ? ` Kvůli dostupnosti se nepřidalo: ${skipped}.` : ""}`
+      : "Položky nelze přidat v požadovaném množství kvůli dostupnosti.", added > 0);
+    if (added) go("checkout");
+  },
   "checkout-login"() { requireAccount("checkout"); },
   confirm() { if (requireAccount("checkout") && cartCount()) go("confirm"); },
   "place-order"() { completeOrder(); }
@@ -1002,6 +1028,7 @@ document.addEventListener("input", event => {
       validateRegistrationField(input.form.elements.confirm);
     }
   }
+  else if (input.matches(formFieldControls)) updateFieldStatus(input);
   if (input.dataset.input === "reference") state.checkout.reference = input.value;
 });
 document.addEventListener("focusout", ({target}) => {
@@ -1019,7 +1046,12 @@ const forms = {
       }
     }
     const id = "NAV-" + (1001 + data.projectRequests.length);
-    data.projectRequests.unshift({ ...values, id });
+    const listRows = route()[1] === "wishlist" ? Object.entries(list()) : [];
+    const source = listRows.length ? {
+      listAccount: data.account, date: new Date().toLocaleDateString("cs-CZ"),
+      count: listRows.reduce((sum, [, qty]) => sum + qty, 0)
+    } : {};
+    data.projectRequests.unshift({ ...values, ...source, id });
     go("request/" + id);
   },
   search(form, values) {
@@ -1072,18 +1104,6 @@ const forms = {
     details(values.id).tab = "Recenze";
     dialog.close();
     notify("Recenze byla přidána.");
-  },
-  quote(form, values) {
-    const rows = Object.entries(list());
-    if (!rows.length || !account()) return false;
-    const id = "POP-" + String(data.quotes.length + 1001);
-    data.quotes.unshift({
-      id, email: data.account, date: new Date().toLocaleDateString("cs-CZ"),
-      count: rows.reduce((sum, [, qty]) => sum + qty, 0),
-      items: Object.fromEntries(rows), services: new FormData(form).getAll("service"), note: values.note
-    });
-    dialog.close();
-    notify(`Žádost ${id} byla odeslána v prototypu.`);
   }
 };
 document.addEventListener("submit", async event => {
